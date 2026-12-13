@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>picDeal — Photo → annonce</title>
+<meta name="description" content="Créer une annonce de vente à partir de photos : eBay, Vinted, Leboncoin.">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong>📸 picDeal</strong>
+  <span id="netstat" class="muted">…</span>
+</header>
+<button id="btn-install" class="install" hidden>Installer l'application</button>
+<div id="banner-config" class="banner" hidden>⚠️ Webhooks n8n non configurés : remplis <code>config.js</code> (voir README). Tu peux quand même saisir une fiche à la main.</div>
+
+<!-- ACCUEIL -->
+<main id="view-home">
+  <fieldset class="mode">
+    <legend>Mode</legend>
+    <label><input type="radio" name="mode" value="perso" checked> Personnel</label>
+    <label><input type="radio" name="mode" value="volume"> Volume (revente)</label>
+  </fieldset>
+  <button id="btn-new" class="primary big">＋ Nouvel objet</button>
+  <h2>Historique</h2>
+  <p id="hist-empty" class="muted">Aucun objet pour le moment.</p>
+  <div id="hist-list"></div>
+</main>
+
+<!-- CAPTURE -->
+<main id="view-capture" hidden>
+  <h2>Nouvel objet <span id="photo-count" class="muted"></span></h2>
+  <div class="row2">
+    <label class="btnlike">📷 Appareil photo<input id="input-camera" type="file" accept="image/*" capture="environment" hidden></label>
+    <label class="btnlike">🖼️ Galerie<input id="input-gallery" type="file" accept="image/jpeg,image/png,image/heic,image/heif" multiple hidden></label>
+  </div>
+  <p class="muted">1 à 4 photos. Elles sont réduites à 1600 px avant l'envoi. ✂️ = recadrer (infos personnelles ?).</p>
+  <div id="preview" class="grid"></div>
+  <button id="btn-analyse" class="primary big" disabled>Analyser avec l'IA</button>
+  <button id="btn-manual" class="big" disabled>Remplir la fiche à la main</button>
+  <button id="btn-capture-back" class="ghost">← Retour</button>
+</main>
+
+<!-- ÉDITION -->
+<main id="view-edit" hidden>
+  <h2>Fiche de l'annonce</h2>
+  <div id="preview-edit" class="grid small"></div>
+
+  <div id="alert-defauts" class="alert warn" hidden><strong>⚠️ Défauts visibles</strong><div id="defauts-txt"></div></div>
+  <div id="alert-manquantes" class="alert warn" hidden><strong>ℹ️ Informations manquantes (à vérifier)</strong><div id="manquantes-txt"></div></div>
+
+  <label>Titre (80 caractères max) <span id="titre-count" class="muted"></span><input id="f-titre" maxlength="120"></label>
+  <label>Description<textarea id="f-description" rows="6"></textarea></label>
+  <div class="row2">
+    <label>État<select id="f-etat">
+      <option value="neuf">Neuf</option><option value="tres-bon">Très bon</option>
+      <option value="bon">Bon</option><option value="satisfaisant">Satisfaisant</option>
+    </select></label>
+    <label>Catégorie eBay<input id="f-categorie" placeholder="Nom ou ID de catégorie"></label>
+  </div>
+  <div class="row2">
+    <label>Marque<input id="f-marque"></label>
+    <label>Modèle<input id="f-modele"></label>
+  </div>
+  <div class="row2">
+    <label>Taille<input id="f-taille"></label>
+    <label>Couleur<input id="f-couleur"></label>
+  </div>
+  <div class="row2">
+    <label>Prix (€)<input id="f-prix" type="number" inputmode="decimal" min="0" step="0.01"></label>
+    <label id="wrap-qty" hidden>Quantité<input id="f-qty" type="number" min="1" value="1"></label>
+  </div>
+  <p id="f-fourchette" class="muted"></p>
+  <p id="f-confiance" class="muted"></p>
+  <div id="similaires-wrap" hidden><h3>Annonces similaires</h3><div id="similaires"></div></div>
+
+  <fieldset id="politiques-box">
+    <legend>Politiques eBay</legend>
+    <button id="btn-policies" type="button">Charger mes politiques</button>
+    <label>Paiement<select id="pol-pay"><option value="">(défaut n8n)</option></select></label>
+    <label>Retours<select id="pol-ret"><option value="">(défaut n8n)</option></select></label>
+    <label>Livraison<select id="pol-ship"><option value="">(défaut n8n)</option></select></label>
+  </fieldset>
+
+  <button id="btn-publish" class="primary big">🚀 Publier sur eBay</button>
+  <div class="row2">
+    <button id="btn-copy-vinted">Copier fiche Vinted</button>
+    <button id="btn-copy-leboncoin">Copier fiche Leboncoin</button>
+  </div>
+  <button id="btn-draft" class="big">Enregistrer en brouillon</button>
+  <button id="btn-edit-back" class="ghost">← Retour aux photos</button>
+</main>
+
+<!-- CONFIRMATION PUBLICATION -->
+<div id="modal-confirm" class="modal" hidden>
+  <div class="sheet">
+    <h3>Avant de publier sur eBay</h3>
+    <p>Vérifie chaque point :</p>
+    <label><input type="checkbox" class="chk"> Le prix est correct</label>
+    <label><input type="checkbox" class="chk"> Les photos sont les bonnes (pas d'info personnelle)</label>
+    <label><input type="checkbox" class="chk"> Le titre et la description sont exacts</label>
+    <div class="row2">
+      <button id="btn-confirm-cancel">Annuler</button>
+      <button id="btn-confirm-go" class="primary" disabled>Publier</button>
+    </div>
+  </div>
+</div>
+
+<!-- RECADRAGE -->
+<div id="modal-crop" class="modal" hidden>
+  <div class="sheet">
+    <h3>Recadrer la photo</h3>
+    <img id="crop-img" alt="Photo à recadrer">
+    <label>Haut <input id="crop-t" type="range" min="0" max="45" value="0"></label>
+    <label>Droite <input id="crop-r" type="range" min="0" max="45" value="0"></label>
+    <label>Bas <input id="crop-b" type="range" min="0" max="45" value="0"></label>
+    <label>Gauche <input id="crop-l" type="range" min="0" max="45" value="0"></label>
+    <div class="row2">
+      <button id="btn-crop-cancel">Annuler</button>
+      <button id="btn-crop-apply" class="primary">Appliquer</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+<div id="loading" hidden>⏳ Analyse en cours… (vise &lt; 20 s)</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
