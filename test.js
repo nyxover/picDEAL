@@ -20,6 +20,18 @@ const { server } = require('./mock-server.js');
   const pol = await post('/politiques', {});
   assert.ok(pol.paymentPolicies.length === 1, 'politiques');
 
+  // Workflows n8n : JSON valides, connexions cohérentes
+  const fs = require('node:fs');
+  for (const f of ['analyse', 'publier', 'politiques']) {
+    const wf = JSON.parse(fs.readFileSync(`n8n/${f}.workflow.json`, 'utf8'));
+    const names = new Set(wf.nodes.map((n) => n.name));
+    for (const [src, c] of Object.entries(wf.connections)) {
+      assert.ok(names.has(src), `${f}: source ${src}`);
+      assert.ok(names.has(c.main[0][0].node), `${f}: cible ${c.main[0][0].node}`);
+    }
+    console.log(`OK — ${f}.workflow.json (${wf.nodes.length} nœuds)`);
+  }
+
   server.close();
   console.log('OK — mock conforme au contrat PWA.');
 })().catch((e) => { server.close(); console.error(e); process.exit(1); });

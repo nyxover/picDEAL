@@ -1,0 +1,275 @@
+{
+  "name": "picDeal - /politiques",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "picDeal /politiques\n\nMêmes variables eBay que /publier (PICDEAL_SECRET, EBAY_CLIENT_ID/SECRET, EBAY_REFRESH_TOKEN, EBAY_BASE_URL optionnel).\nRenvoie les 3 listes de politiques du compte pour les <select> de la PWA.",
+        "height": 300,
+        "width": 460,
+        "color": 4
+      },
+      "name": "À lire",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "politiques",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const secret = $input.first().json.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\n\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: { authHeader: 'Basic ' + b64(($env.EBAY_CLIENT_ID || '') + ':' + ($env.EBAY_CLIENT_SECRET || '')) } }];\n"
+      },
+      "name": "ValideEtToken",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/identity/v1/oauth2/token'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"={{ $json.authHeader }}\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "\"={{ $env.EBAY_REFRESH_TOKEN }}\""
+            },
+            {
+              "name": "scope",
+              "value": "https://api.ebay.com/oauth/api_scope/sell.inventory"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "AccessToken",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/account/v1/payment_policy'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "PayPolicies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/account/v1/return_policy'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "ReturnPolicies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/account/v1/fulfillment_policy'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "ShipPolicies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst pick = (name, keys) => {\n  const j = $(name).first().json;\n  const a = Array.isArray(j) ? j : (j.paymentPolicies || j.returnPolicies || j.fulfillmentPolicies || []);\n  return a.map(p => ({ id: p[keys[0]] || p.id, name: p.name || p.policyName || p[keys[0]] || p.id }));\n};\nreturn [{ json: {\n  paymentPolicies: pick('PayPolicies', ['paymentPolicyId']),\n  returnPolicies: pick('ReturnPolicies', ['returnPolicyId']),\n  fulfillmentPolicies: pick('ShipPolicies', ['fulfillmentPolicyId'])\n} }];\n"
+      },
+      "name": "Merge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "\"={{ $json }}\"",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1680,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "ValideEtToken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ValideEtToken": {
+      "main": [
+        [
+          {
+            "node": "AccessToken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AccessToken": {
+      "main": [
+        [
+          {
+            "node": "PayPolicies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PayPolicies": {
+      "main": [
+        [
+          {
+            "node": "ReturnPolicies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReturnPolicies": {
+      "main": [
+        [
+          {
+            "node": "ShipPolicies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ShipPolicies": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

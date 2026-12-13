@@ -1,0 +1,404 @@
+{
+  "name": "picDeal - /publier",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "picDeal /publier (eBay Sell Inventory)\n\nVariables d'environnement n8n :\n- PICDEAL_SECRET\n- EBAY_CLIENT_ID / EBAY_CLIENT_SECRET\n- EBAY_REFRESH_TOKEN (OAuth une fois, voir README-N8N)\n- EBAY_LOCATION_KEY (défaut picdeal-main)\n- EBAY_DEFAULT_CATEGORY_ID (si catégorie non numérique)\n- EBAY_PAYMENT_POLICY_ID / EBAY_RETURN_POLICY_ID / EBAY_FULFILLMENT_POLICY_ID (défauts si la PWA n'envoie rien)\n- EBAY_BASE_URL (optionnel : https://api.sandbox.ebay.com pour tester)\n\nTODO avant prod : adresse dans « LocationBody », téléversement photos dans « InventaireBody ».",
+        "height": 300,
+        "width": 460,
+        "color": 4
+      },
+      "name": "À lire",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publier",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const secret = $input.first().json.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\n\nconst fiche = ($input.first().json.body || {}).fiche || {};\nif (!fiche.titre || fiche.titre.length > 80) throw new Error('titre invalide (80 caractères max)');\nif (!(Number(fiche.prix_suggere) > 0)) throw new Error('prix invalide');\n\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: { authHeader: 'Basic ' + b64(($env.EBAY_CLIENT_ID || '') + ':' + ($env.EBAY_CLIENT_SECRET || '')) } }];\n"
+      },
+      "name": "ValideEtToken",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/identity/v1/oauth2/token'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"={{ $json.authHeader }}\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "refresh_token"
+            },
+            {
+              "name": "refresh_token",
+              "value": "\"={{ $env.EBAY_REFRESH_TOKEN }}\""
+            },
+            {
+              "name": "scope",
+              "value": "https://api.ebay.com/oauth/api_scope/sell.inventory"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "AccessToken",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst key = $env.EBAY_LOCATION_KEY || 'picdeal-main';\nconst bearer = 'Bearer ' + $('AccessToken').first().json.access_token;\n// TODO: remplace l'adresse ci-dessous par l'adresse réelle du compte vendeur.\nreturn [{ json: { key, bearer, body: {\n  location: { address: { addressLine1: 'À REMPLIR', city: 'À REMPLIR', postalCode: '75001', country: 'FR' } },\n  locationTypes: ['STORE']\n} } }];\n"
+      },
+      "name": "LocationBody",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/inventory/v1/location/' + $json.key",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "\"={{ JSON.stringify($json.body) }}\""
+      },
+      "name": "Location",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst loc = $('Location').first().json;\nif (loc.errors) throw new Error('eBay location: ' + JSON.stringify(loc.errors));\nconst b = $('Webhook').first().json.body || {};\nconst f = b.fiche || {};\nconst sku = f.sku || ('PICDEAL-' + Date.now());\nconst aspects = {};\nif (f.marque) aspects.Brand = f.marque;\nif (f.modele) aspects.Model = f.modele;\nif (f.taille) aspects.Size = f.taille;\nif (f.couleur) aspects.Color = f.couleur;\n// TODO imageUrls: eBay exige des URLs PUBLIQUES. Téléverse b.photos (dataURLs) vers ton\n// hébergeur temporaire ici (fetch/HTTP), mets les URLs retournées, puis supprime-les si possible.\n// Sans photos, la publication peut être refusée selon la catégorie. Voir README-N8N §2.2.\nreturn [{ json: { sku, bearer: $('LocationBody').first().json.bearer, body: {\n  product: { title: f.titre, description: f.description || f.titre, aspects, imageUrls: [] },\n  availability: { shipToLocationAvailability: { quantity: Number(f.quantite || 1) } }\n} } }];\n"
+      },
+      "name": "InventaireBody",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/inventory/v1/inventory_item/' + $json.sku",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "\"={{ JSON.stringify($json.body) }}\""
+      },
+      "name": "Inventaire",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst b = $('Webhook').first().json.body || {};\nconst f = b.fiche || {};\nconst pol = b.politiques || {};\nconst sku = $('InventaireBody').first().json.sku;\nlet cat = String(f.categorie_ebay || '');\nif (!/^\\d+$/.test(cat)) cat = $env.EBAY_DEFAULT_CATEGORY_ID || '';\nif (!cat) throw new Error('categorie_ebay non numérique et EBAY_DEFAULT_CATEGORY_ID absent (ajouter un nœud category_suggestions)');\nconst body = {\n  sku, marketplaceId: 'EBAY_FR', format: 'FIXED_PRICE', categoryId: cat,\n  listingDescription: f.description || f.titre,\n  pricingSummary: { price: { value: String(f.prix_suggere), currency: 'EUR' } },\n  merchantLocationKey: $env.EBAY_LOCATION_KEY || 'picdeal-main',\n  listingPolicies: {\n    paymentPolicyId: pol.paiement || $env.EBAY_PAYMENT_POLICY_ID,\n    returnPolicyId: pol.retours || $env.EBAY_RETURN_POLICY_ID,\n    fulfillmentPolicyId: pol.livraison || $env.EBAY_FULFILLMENT_POLICY_ID\n  }\n};\nreturn [{ json: { offerId: sku + '-offer', bearer: $('InventaireBody').first().json.bearer, body } }];\n"
+      },
+      "name": "OffreBody",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/inventory/v1/offer/' + $json.offerId",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "\"={{ JSON.stringify($json.body) }}\""
+      },
+      "name": "Offre",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=\"{{ ($env.EBAY_BASE_URL || 'https://api.ebay.com') }}\" + '/sell/inventory/v1/offer/' + $('OffreBody').first().json.offerId + '/publish'",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"{{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "\"={}\""
+      },
+      "name": "Publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst pub = $('Publish').first().json;\nif (pub.errors) throw new Error('eBay publish: ' + JSON.stringify(pub.errors));\nconst id = pub.listingId || '';\nreturn [{ json: { listingId: String(id), url: id ? 'https://www.ebay.fr/itm/' + id : '' } }];\n",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "\"={{ 'Bearer ' + $('AccessToken').first().json.access_token }}\""
+            }
+          ]
+        }
+      },
+      "name": "Resultat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "\"={{ $json }}\"",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "ValideEtToken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ValideEtToken": {
+      "main": [
+        [
+          {
+            "node": "AccessToken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AccessToken": {
+      "main": [
+        [
+          {
+            "node": "LocationBody",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LocationBody": {
+      "main": [
+        [
+          {
+            "node": "Location",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Location": {
+      "main": [
+        [
+          {
+            "node": "InventaireBody",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "InventaireBody": {
+      "main": [
+        [
+          {
+            "node": "Inventaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inventaire": {
+      "main": [
+        [
+          {
+            "node": "OffreBody",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OffreBody": {
+      "main": [
+        [
+          {
+            "node": "Offre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Offre": {
+      "main": [
+        [
+          {
+            "node": "Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish": {
+      "main": [
+        [
+          {
+            "node": "Resultat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultat": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

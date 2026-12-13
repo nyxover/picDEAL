@@ -1,0 +1,157 @@
+{
+  "name": "picDeal - /analyse",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "picDeal /analyse\n\nVariables d'environnement n8n à définir :\n- PICDEAL_SECRET (même valeur que config.js)\n- ANTHROPIC_API_KEY\n\nLe modèle Claude est en dur dans le nœud « Payload Claude ».\nLes photos ne sont jamais stockées : base64 en mémoire → Claude.",
+        "height": 300,
+        "width": 460,
+        "color": 4
+      },
+      "name": "À lire",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analyse",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const secret = $input.first().json.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\n\nconst b = $input.first().json.body || {};\nconst photos = b.photos || [];\nif (!photos.length || photos.length > 4) throw new Error('1 à 4 photos requises');\nconst imgs = photos.map(u => ({\n  type: 'image',\n  source: { type: 'base64', media_type: (u.match(/^data:([^;]+)/) || [])[1] || 'image/jpeg', data: u.split(',')[1] || u }\n}));\nconst consigne = [\n  'Tu es un rédacteur d\\'annonces de vente en français. Mode: ' + (b.mode || 'perso') + '.',\n  'À partir des photos, propose une fiche d\\'objet à vendre.',\n  '- titre ≤ 80 caractères, factuel, sans superlatif invérifiable ;',\n  '- n\\'affirme JAMAIS un état que tu ne vois pas : tout ce qui n\\'est pas visible va dans infos_manquantes ;',\n  '- defauts_visibles uniquement si réellement visibles sur les photos ;',\n  '- prix_suggere : estimation réaliste en EUR pour un achat d\\'occasion en France.',\n  'Réponds UNIQUEMENT avec ce JSON, sans aucun autre texte :',\n  '{\"titre\":\"\",\"description\":\"\",\"categorie_ebay\":\"\",\"etat\":\"neuf|tres-bon|bon|satisfaisant\",\"marque\":\"\",\"modele\":\"\",\"taille\":\"\",\"couleur\":\"\",\"defauts_visibles\":[\"\"],\"infos_manquantes\":[\"\"],\"prix_suggere\":0,\"fourchette_prix\":[0,0],\"confiance\":\"faible|moyenne|bonne\",\"annonces_similaires\":[]}'\n].join('\\n');\nreturn [{ json: { model: 'claude-sonnet-4-5', max_tokens: 1024,\n  messages: [{ role: 'user', content: [{ type: 'text', text: consigne }, ...imgs] }] } }];\n"
+      },
+      "name": "Payload Claude",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "\"={{ $env.ANTHROPIC_API_KEY }}\""
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "\"={{ JSON.stringify($json) }}\"",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "name": "Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $input.first().json;\nlet txt = (r.content || []).map(c => c.text).filter(Boolean).join('') || JSON.stringify(r);\ntxt = txt.replace(/```json|```/g, '').trim();\nlet f;\ntry { f = JSON.parse(txt); } catch { throw new Error('Claude: JSON illisible: ' + txt.slice(0, 200)); }\nconst arr = v => Array.isArray(v) ? v.join('\\n') : String(v || '');\nconst fiche = {\n  titre: String(f.titre || '').slice(0, 80),\n  description: f.description || '',\n  categorie_ebay: f.categorie_ebay || f.category || '',\n  etat: f.etat || 'bon', marque: f.marque || '', modele: f.modele || '',\n  taille: f.taille || '', couleur: f.couleur || '',\n  defauts_visibles: arr(f.defauts_visibles), infos_manquantes: arr(f.infos_manquantes),\n  prix_suggere: f.prix_suggere ?? '', \n  fourchette_prix: Array.isArray(f.fourchette_prix) ? f.fourchette_prix.join(' - ') : String(f.fourchette_prix || ''),\n  confiance: f.confiance ?? '',\n  annonces_similaires: Array.isArray(f.annonces_similaires) ? f.annonces_similaires : []\n};\nconst u = r.usage || {};\n// Tarifs Sonnet approximatifs (USD/1M tokens) — ajuste selon ton modèle. Conversion USD->EUR ~1.08.\nconst cout = Math.round(((u.input_tokens || 0) * 3 + (u.output_tokens || 0) * 15) / 1e6 / 1.08 * 1000) / 1000;\nreturn [{ json: { fiche, cout_estime: cout } }];\n"
+      },
+      "name": "Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "\"={{ $json }}\"",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Payload Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payload Claude": {
+      "main": [
+        [
+          {
+            "node": "Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "main": [
+        [
+          {
+            "node": "Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

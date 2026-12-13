@@ -1,5 +1,11 @@
 # n8n — workflows picDeal
 
+**Import direct** : `n8n/analyse.workflow.json`, `publier.workflow.json`, `politiques.workflow.json`
+(Workflows → Import from File). Chaque workflow contient une note « À lire » avec les variables
+d'environnement à définir (`PICDEAL_SECRET`, `ANTHROPIC_API_KEY`, `EBAY_*`). Deux `TODO` dans
+`/publier` : adresse du compte (LocationBody) et téléversement des photos (InventaireBody).
+Pour tester eBay sans risque : `EBAY_BASE_URL=https://api.sandbox.ebay.com`.
+
 Trois webhooks, tous en `POST`, CORS limité à l'origine de la PWA, en-tête
 `X-PicDeal-Secret: <secret>` vérifié en premier nœud Code (comparaison constante,
 sinon réponse 401). Les photos ne sont **jamais stockées** : elles transitent en
