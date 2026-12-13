@@ -1,5 +1,8 @@
 'use strict';
-const CFG = window.PICDEAL_CONFIG || {};
+// config.js (dépôt) surchargée par la configuration guidée sauvegardée sur l'appareil
+let savedCfg = {};
+try { savedCfg = JSON.parse(localStorage.getItem('picdeal_config_v1')) || {}; } catch { /* première utilisation */ }
+const CFG = { ...(window.PICDEAL_CONFIG || {}), ...savedCfg };
 const $ = (id) => document.getElementById(id);
 const LS_KEY = 'picdeal_items_v1';
 const MAX_PHOTOS = 4, MAX_SIZE = 1600;
@@ -50,7 +53,7 @@ function renderHistory() {
 
 // ---------- navigation ----------
 function show(view) {
-  ['home', 'capture', 'edit'].forEach((v) => { $('view-' + v).hidden = v !== view; });
+  ['home', 'capture', 'edit', 'config'].forEach((v) => { $('view-' + v).hidden = v !== view; });
   window.scrollTo(0, 0);
 }
 
@@ -186,6 +189,7 @@ async function callWebhook(url, body) {
   return r.json();
 }
 async function analyse() {
+  if (!CFG.analyseUrl) { openConfig('Configure d\'abord l\'URL d\'analyse (étape 1).'); return; }
   $('loading').hidden = false;
   try {
     const mode = document.querySelector('input[name=mode]:checked')?.value || 'perso';
@@ -214,6 +218,7 @@ function saveDraft() {
   } catch { /* quota déjà signalé */ }
 }
 async function publish() {
+  if (!CFG.publierUrl) { openConfig('Configure d\'abord l\'URL de publication (étape 1).'); return; }
   readForm();
   if (!fiche.titre || fiche.titre.length > 80) { toast('Titre requis, 80 caractères max.'); return; }
   if (!(+fiche.prix_suggere > 0)) { toast('Prix invalide.'); return; }
@@ -329,11 +334,81 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 $('btn-install').onclick = async () => { deferredInstall?.prompt(); deferredInstall = null; $('btn-install').hidden = true; };
 
+// ---------- configuration guidée ----------
+function openConfig(msg) {
+  fillConfigForm(); renderChecks(); show('config');
+  if (msg) toast(msg);
+}
+function fillConfigForm() {
+  $('c-analyse').value = CFG.analyseUrl || '';
+  $('c-publier').value = CFG.publierUrl || '';
+  $('c-politiques').value = CFG.politiquesUrl || '';
+  $('c-secret').value = CFG.secret || '';
+}
+const readConfigForm = () => ({
+  analyseUrl: $('c-analyse').value.trim(),
+  publierUrl: $('c-publier').value.trim(),
+  politiquesUrl: $('c-politiques').value.trim(),
+  secret: $('c-secret').value.trim(),
+});
+function refreshConfigUI() {
+  const manque = !CFG.analyseUrl || !CFG.publierUrl || !CFG.secret;
+  $('banner-config').hidden = !manque;
+  $('btn-config').textContent = manque ? '⚙️ Configuration (incomplète)' : '⚙️ Configuration ✅';
+}
+function renderChecks(test) {
+  const httpsOk = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+  const ligne = (ok, txt) => `<div>${ok ? '✅' : '❌'} ${txt}</div>`;
+  $('checks-list').innerHTML = [
+    ligne(!!CFG.analyseUrl, 'URL d\'analyse (webhook /analyse)'),
+    ligne(!!CFG.publierUrl, 'URL de publication (webhook /publier)'),
+    ligne(!!CFG.secret, 'Secret partagé avec n8n'),
+    ligne(httpsOk, httpsOk ? 'HTTPS : PWA installable sur l\'écran d\'accueil' : 'HTTPS requis pour installer la PWA — utilise la version GitHub Pages'),
+    ligne(navigator.onLine, 'Connexion réseau'),
+    test ? ligne(test.ok, 'Test webhook : ' + test.txt) : '<div>⏳ Test webhook : bouton « Tester la connexion » ci-dessous</div>',
+  ].join('');
+}
+async function testWebhook() {
+  const url = CFG.politiquesUrl || CFG.analyseUrl;
+  if (!url) { renderChecks({ ok: false, txt: 'URL manquante' }); return; }
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PicDeal-Secret': CFG.secret || '' }, body: '{}' });
+    renderChecks({ ok: true, txt: `joignable (HTTP ${r.status})` });
+  } catch {
+    renderChecks({ ok: false, txt: 'injoignable — mock/n8n éteint ? URL fausse ?' });
+  }
+}
+$('btn-config').onclick = () => openConfig();
+$('banner-config').onclick = () => openConfig();
+$('btn-config-back').onclick = () => show('home');
+$('btn-config-test').onclick = async () => { Object.assign(CFG, readConfigForm()); await testWebhook(); };
+$('btn-config-save').onclick = () => {
+  const v = readConfigForm();
+  try { localStorage.setItem('picdeal_config_v1', JSON.stringify(v)); } catch { toast('Stockage indisponible sur cet appareil.'); return; }
+  Object.assign(CFG, v); refreshConfigUI(); renderChecks();
+  toast('Configuration enregistrée ✅');
+};
+$('btn-config-mock').onclick = () => {
+  const base = `http://${location.hostname}:8787`;
+  $('c-analyse').value = base + '/analyse';
+  $('c-publier').value = base + '/publier';
+  $('c-politiques').value = base + '/politiques';
+  toast('Mock local pré-rempli — corrige l\'IP au besoin, puis Teste + Enregistre.');
+};
+$('btn-config-reset').onclick = () => {
+  localStorage.removeItem('picdeal_config_v1');
+  Object.assign(CFG, { analyseUrl: '', publierUrl: '', politiquesUrl: '', secret: '' });
+  fillConfigForm(); refreshConfigUI(); renderChecks();
+  toast('Configuration réinitialisée.');
+};
+
 // ---------- init ----------
-if (!CFG.analyseUrl || !CFG.publierUrl) $('banner-config').hidden = false;
+refreshConfigUI();
 const net = () => { $('netstat').textContent = navigator.onLine ? '🟢 en ligne' : '🔴 hors ligne'; };
 addEventListener('online', net); addEventListener('offline', net); net();
 renderHistory(); renderPreviews();
+// premier lancement sans rien de configuré : on ouvre directement l'assistant
+if (!CFG.analyseUrl && !loadItems().length) openConfig('Bienvenue 👋 Commence par la configuration guidée.');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

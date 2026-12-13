@@ -12,7 +12,13 @@ node test.js            # self-check du contrat
 Puis sers le dossier en local (`npx serve .` ou `python -m http.server 8080`),
 remplis `config.js` avec `http://localhost:8787/analyse` etc. et ouvre sur le téléphone.
 
-## Configurer (`config.js`)
+## Configurer
+
+**Assistant intégré (recommandé)** : ouvre la PWA → ⚙️ Configuration. Il détecte ce qui manque
+(URLs, secret, HTTPS, réseau), teste la connexion webhook, peut pré-remplir le mock local,
+et sauvegarde sur l'appareil. Au premier lancement, il s'ouvre automatiquement.
+
+**Alternative fichier** : `config.js` dans le dépôt (valeurs par défaut, surchargées par l'assistant).
 
 | Clé | Valeur |
 |---|---|

@@ -17,7 +17,7 @@
   <span id="netstat" class="muted">…</span>
 </header>
 <button id="btn-install" class="install" hidden>Installer l'application</button>
-<div id="banner-config" class="banner" hidden>⚠️ Webhooks n8n non configurés : remplis <code>config.js</code> (voir README). Tu peux quand même saisir une fiche à la main.</div>
+<div id="banner-config" class="banner" hidden>⚠️ Configuration incomplète : picDeal ne peut pas encore analyser/publier. 👉 Touche ici pour ouvrir l'assistant de configuration.</div>
 
 <!-- ACCUEIL -->
 <main id="view-home">
@@ -27,6 +27,7 @@
     <label><input type="radio" name="mode" value="volume"> Volume (revente)</label>
   </fieldset>
   <button id="btn-new" class="primary big">＋ Nouvel objet</button>
+  <button id="btn-config" class="big">⚙️ Configuration</button>
   <h2>Historique</h2>
   <p id="hist-empty" class="muted">Aucun objet pour le moment.</p>
   <div id="hist-list"></div>
@@ -94,6 +95,27 @@
   </div>
   <button id="btn-draft" class="big">Enregistrer en brouillon</button>
   <button id="btn-edit-back" class="ghost">← Retour aux photos</button>
+</main>
+
+<!-- CONFIGURATION GUIDÉE -->
+<main id="view-config" hidden>
+  <h2>⚙️ Configuration guidée</h2>
+  <p class="muted">picDeal a besoin des adresses de tes webhooks n8n. Remplis, teste, enregistre — la configuration reste sur cet appareil.</p>
+  <div id="checks-list" class="hist-item"></div>
+  <h3>1. Adresses des webhooks</h3>
+  <label>Analyse — webhook n8n <code>/analyse</code><input id="c-analyse" inputmode="url" placeholder="https://ton-n8n/webhook/analyse"></label>
+  <label>Publication — webhook n8n <code>/publier</code><input id="c-publier" inputmode="url" placeholder="https://ton-n8n/webhook/publier"></label>
+  <label>Politiques eBay — <code>/politiques</code> (optionnel)<input id="c-politiques" inputmode="url" placeholder="https://ton-n8n/webhook/politiques"></label>
+  <button id="btn-config-mock" type="button">Pré-remplir le mock local (test depuis ton PC, port 8787)</button>
+  <h3>2. Secret partagé</h3>
+  <label>Secret<input id="c-secret" type="password" placeholder="même valeur que dans n8n (X-PicDeal-Secret)"></label>
+  <h3>3. Tester, puis enregistrer</h3>
+  <div class="row2">
+    <button id="btn-config-test">Tester la connexion</button>
+    <button id="btn-config-save" class="primary">Enregistrer</button>
+  </div>
+  <button id="btn-config-reset" class="ghost">Réinitialiser la configuration</button>
+  <button id="btn-config-back" class="ghost">← Retour</button>
 </main>
 
 <!-- CONFIRMATION PUBLICATION -->
