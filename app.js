@@ -352,17 +352,18 @@ const readConfigForm = () => ({
   secret: $('c-secret').value.trim(),
 });
 function refreshConfigUI() {
-  const manque = !CFG.analyseUrl || !CFG.publierUrl || !CFG.secret;
+  const manque = !CFG.analyseUrl || !CFG.publierUrl; // le secret n'est requis qu'avec n8n, pas pour le mock
   $('banner-config').hidden = !manque;
   $('btn-config').textContent = manque ? '⚙️ Configuration (incomplète)' : '⚙️ Configuration ✅';
 }
 function renderChecks(test) {
   const httpsOk = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   const ligne = (ok, txt) => `<div>${ok ? '✅' : '❌'} ${txt}</div>`;
+  const warn = (txt) => `<div>⚠️ ${txt}</div>`;
   $('checks-list').innerHTML = [
     ligne(!!CFG.analyseUrl, 'URL d\'analyse (webhook /analyse)'),
     ligne(!!CFG.publierUrl, 'URL de publication (webhook /publier)'),
-    ligne(!!CFG.secret, 'Secret partagé avec n8n'),
+    CFG.secret ? ligne(true, 'Secret partagé avec n8n') : warn('Secret partagé vide — OK pour le mock local, requis avec ton vrai n8n'),
     ligne(httpsOk, httpsOk ? 'HTTPS : PWA installable sur l\'écran d\'accueil' : 'HTTPS requis pour installer la PWA — utilise la version GitHub Pages'),
     ligne(navigator.onLine, 'Connexion réseau'),
     test ? ligne(test.ok, 'Test webhook : ' + test.txt) : '<div>⏳ Test webhook : bouton « Tester la connexion » ci-dessous</div>',
