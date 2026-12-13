@@ -1,5 +1,5 @@
 // shortcut: cache statique simple, bump CACHE quand index/app/style changent.
-const CACHE = 'picdeal-v2';
+const CACHE = 'picdeal-v3';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

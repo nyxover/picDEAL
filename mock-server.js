@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.url === '/publier') {
       if (!j.fiche?.titre || j.fiche.titre.length > 80) return json(res, 400, { error: 'titre invalide' });
-      return json(res, 200, { listingId: '110000000001', url: 'https://www.ebay.fr/itm/110000000001' });
+      return json(res, 200, { listingId: '110000000001', url: 'https://www.ebay.fr/itm/110000000001', compte_ebay: j.compte_ebay || 'principal' });
     }
     if (req.url === '/politiques') return json(res, 200, {
       paymentPolicies: [{ id: 'pay1', name: 'Paiement immédiat' }],

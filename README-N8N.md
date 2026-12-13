@@ -70,12 +70,23 @@ jamais dans la PWA. Chaque publication : `POST` même endpoint avec
    `categoryId` : si `categorie_ebay` n'est pas numérique, résoudre via
    `GET /commerce/catalog/v1/category_suggestions?q=<nom>` (1er résultat).
 4. `POST /sell/inventory/v1/offer/{offerId}/publish` `{}` → réponse contient `listingId`.
-5. Répondre `{listingId, url:"https://www.ebay.fr/itm/"+listingId}`.
+5. Répondre `{listingId, url:"https://www.ebay.fr/itm/"+listingId, compte_ebay}`.
+
+**Multi-comptes (V2)** : la PWA envoie `compte_ebay` (défaut `principal`). Le nœud `ValideEtToken`
+résout les identifiants du compte choisi, avec ce nommage de variables d'environnement :
+pour un compte `boutique_1` → suffixe `BOUTIQUE_1` : `EBAY_BOUTIQUE_1_CLIENT_ID`,
+`EBAY_BOUTIQUE_1_CLIENT_SECRET`, `EBAY_BOUTIQUE_1_REFRESH_TOKEN`, et en option
+`EBAY_BOUTIQUE_1_LOCATION_KEY`, `EBAY_BOUTIQUE_1_PAYMENT_POLICY_ID` / `RETURN_POLICY_ID` /
+`FULFILLMENT_POLICY_ID`. Sans suffixe (`EBAY_CLIENT_ID`…), ce sont les valeurs du compte par défaut (V1 inchangée).
+`EBAY_COMPTE_DEFAUT` peut fixer le compte utilisé quand la PWA n'envoie rien. Un OAuth
+(`refresh_token`) est nécessaire **par compte**.
 
 Erreurs eBay : renvoyer `{error: <message eBay>}` en 502 — la PWA l'affiche telle quelle.
 
 ## 3. `/politiques` (optionnel)
 
+La PWA envoie `{compte_ebay}` (V2) : le workflow utilise les identifiants du compte choisi
+(mêmes variables que `/publier`).
 `GET /sell/account/v1/payment_policy`, `return_policy`, `fulfillment_policy`
 → normaliser en `{paymentPolicies:[{id,name}],returnPolicies:[…],fulfillmentPolicies:[…]}`.
 Sans ce webhook, la PWA laisse les politiques au défaut n8n.

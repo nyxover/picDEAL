@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "picDeal /publier (eBay Sell Inventory)\n\nVariables d'environnement n8n :\n- PICDEAL_SECRET\n- EBAY_CLIENT_ID / EBAY_CLIENT_SECRET\n- EBAY_REFRESH_TOKEN (OAuth une fois, voir README-N8N)\n- EBAY_LOCATION_KEY (défaut picdeal-main)\n- EBAY_DEFAULT_CATEGORY_ID (si catégorie non numérique)\n- EBAY_PAYMENT_POLICY_ID / EBAY_RETURN_POLICY_ID / EBAY_FULFILLMENT_POLICY_ID (défauts si la PWA n'envoie rien)\n- EBAY_BASE_URL (optionnel : https://api.sandbox.ebay.com pour tester)\n\nTODO avant prod : adresse dans « LocationBody », téléversement photos dans « InventaireBody ».",
+        "content": "picDeal /publier (eBay Sell Inventory) — V2 multi-comptes\n\nLa PWA envoie compte_ebay (défaut : principal).\nPour chaque compte X (ID en majuscules, _ comme séparateur), définis au choix :\n- EBAY_X_CLIENT_ID / EBAY_X_CLIENT_SECRET\n- EBAY_X_REFRESH_TOKEN\n- EBAY_X_LOCATION_KEY (à défaut picdeal-main)\n- EBAY_X_PAYMENT_POLICY_ID / EBAY_X_RETURN_POLICY_ID / EBAY_X_FULFILLMENT_POLICY_ID (défauts si la PWA n'envoie rien)\nSans suffixe, EBAY_CLIENT_ID, EBAY_REFRESH_TOKEN… restent le compte par défaut (compat V1).\nAutres variables : PICDEAL_SECRET, EBAY_COMPTE_DEFAUT (optionnel), EBAY_DEFAULT_CATEGORY_ID, EBAY_BASE_URL (optionnel, sandbox).\n\nTODO avant prod : adresse dans « LocationBody », téléversement photos dans « InventaireBody ».",
         "height": 300,
         "width": 460,
         "color": 4
@@ -33,7 +33,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const secret = $input.first().json.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\n\nconst fiche = ($input.first().json.body || {}).fiche || {};\nif (!fiche.titre || fiche.titre.length > 80) throw new Error('titre invalide (80 caractères max)');\nif (!(Number(fiche.prix_suggere) > 0)) throw new Error('prix invalide');\n\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: { authHeader: 'Basic ' + b64(($env.EBAY_CLIENT_ID || '') + ':' + ($env.EBAY_CLIENT_SECRET || '')) } }];\n"
+        "jsCode": "const wh = $input.first().json;\nconst secret = wh.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\nconst body = wh.body || {};\nconst fiche = body.fiche || {};\nif (!fiche.titre || fiche.titre.length > 80) throw new Error('titre invalide (80 caractères max)');\nif (!(Number(fiche.prix_suggere) > 0)) throw new Error('prix invalide');\n// V2 multi-comptes : EBAY_<COMPTE>_CLIENT_ID etc., repli sur EBAY_CLIENT_ID (V1)\nconst compteRaw = String(body.compte_ebay || body.fiche?.compte_ebay || $env.EBAY_COMPTE_DEFAUT || 'principal');\nconst suffix = compteRaw.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'PRINCIPAL';\nconst pick = (name) => $env['EBAY_' + suffix + '_' + name] || $env['EBAY_' + name] || '';\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: {\n  compte_ebay: compteRaw,\n  authHeader: 'Basic ' + b64(pick('CLIENT_ID') + ':' + pick('CLIENT_SECRET')),\n  refreshToken: pick('REFRESH_TOKEN'),\n  locationKey: pick('LOCATION_KEY') || 'picdeal-main',\n  paymentPolicyId: pick('PAYMENT_POLICY_ID'),\n  returnPolicyId: pick('RETURN_POLICY_ID'),\n  fulfillmentPolicyId: pick('FULFILLMENT_POLICY_ID')\n} }];\n"
       },
       "name": "ValideEtToken",
       "type": "n8n-nodes-base.code",
@@ -66,7 +66,7 @@
             },
             {
               "name": "refresh_token",
-              "value": "\"={{ $env.EBAY_REFRESH_TOKEN }}\""
+              "value": "\"={{ $('ValideEtToken').first().json.refreshToken }}\""
             },
             {
               "name": "scope",
@@ -88,7 +88,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst key = $env.EBAY_LOCATION_KEY || 'picdeal-main';\nconst bearer = 'Bearer ' + $('AccessToken').first().json.access_token;\n// TODO: remplace l'adresse ci-dessous par l'adresse réelle du compte vendeur.\nreturn [{ json: { key, bearer, body: {\n  location: { address: { addressLine1: 'À REMPLIR', city: 'À REMPLIR', postalCode: '75001', country: 'FR' } },\n  locationTypes: ['STORE']\n} } }];\n"
+        "jsCode": "\nconst key = $('ValideEtToken').first().json.locationKey || 'picdeal-main';\nconst bearer = 'Bearer ' + $('AccessToken').first().json.access_token;\n// TODO: remplace l'adresse ci-dessous par l'adresse réelle du compte vendeur.\nreturn [{ json: { key, bearer, body: {\n  location: { address: { addressLine1: 'À REMPLIR', city: 'À REMPLIR', postalCode: '75001', country: 'FR' } },\n  locationTypes: ['STORE']\n} } }];\n"
       },
       "name": "LocationBody",
       "type": "n8n-nodes-base.code",
@@ -170,7 +170,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst b = $('Webhook').first().json.body || {};\nconst f = b.fiche || {};\nconst pol = b.politiques || {};\nconst sku = $('InventaireBody').first().json.sku;\nlet cat = String(f.categorie_ebay || '');\nif (!/^\\d+$/.test(cat)) cat = $env.EBAY_DEFAULT_CATEGORY_ID || '';\nif (!cat) throw new Error('categorie_ebay non numérique et EBAY_DEFAULT_CATEGORY_ID absent (ajouter un nœud category_suggestions)');\nconst body = {\n  sku, marketplaceId: 'EBAY_FR', format: 'FIXED_PRICE', categoryId: cat,\n  listingDescription: f.description || f.titre,\n  pricingSummary: { price: { value: String(f.prix_suggere), currency: 'EUR' } },\n  merchantLocationKey: $env.EBAY_LOCATION_KEY || 'picdeal-main',\n  listingPolicies: {\n    paymentPolicyId: pol.paiement || $env.EBAY_PAYMENT_POLICY_ID,\n    returnPolicyId: pol.retours || $env.EBAY_RETURN_POLICY_ID,\n    fulfillmentPolicyId: pol.livraison || $env.EBAY_FULFILLMENT_POLICY_ID\n  }\n};\nreturn [{ json: { offerId: sku + '-offer', bearer: $('InventaireBody').first().json.bearer, body } }];\n"
+        "jsCode": "\nconst b = $('Webhook').first().json.body || {};\nconst f = b.fiche || {};\nconst pol = b.politiques || {};\nconst sku = $('InventaireBody').first().json.sku;\nlet cat = String(f.categorie_ebay || '');\nif (!/^\\d+$/.test(cat)) cat = $env.EBAY_DEFAULT_CATEGORY_ID || '';\nif (!cat) throw new Error('categorie_ebay non numérique et EBAY_DEFAULT_CATEGORY_ID absent (ajouter un nœud category_suggestions)');\nconst body = {\n  sku, marketplaceId: 'EBAY_FR', format: 'FIXED_PRICE', categoryId: cat,\n  listingDescription: f.description || f.titre,\n  pricingSummary: { price: { value: String(f.prix_suggere), currency: 'EUR' } },\n  merchantLocationKey: $('ValideEtToken').first().json.locationKey || 'picdeal-main',\n  listingPolicies: {\n    paymentPolicyId: pol.paiement || $('ValideEtToken').first().json.paymentPolicyId,\n    returnPolicyId: pol.retours || $('ValideEtToken').first().json.returnPolicyId,\n    fulfillmentPolicyId: pol.livraison || $('ValideEtToken').first().json.fulfillmentPolicyId\n  }\n};\nreturn [{ json: { offerId: sku + '-offer', bearer: $('InventaireBody').first().json.bearer, body } }];\n"
       },
       "name": "OffreBody",
       "type": "n8n-nodes-base.code",
@@ -240,7 +240,7 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst pub = $('Publish').first().json;\nif (pub.errors) throw new Error('eBay publish: ' + JSON.stringify(pub.errors));\nconst id = pub.listingId || '';\nreturn [{ json: { listingId: String(id), url: id ? 'https://www.ebay.fr/itm/' + id : '' } }];\n",
+        "jsCode": "\nconst pub = $('Publish').first().json;\nif (pub.errors) throw new Error('eBay publish: ' + JSON.stringify(pub.errors));\nconst id = pub.listingId || '';\nreturn [{ json: { listingId: String(id), url: id ? 'https://www.ebay.fr/itm/' + id : '', compte_ebay: $('ValideEtToken').first().json.compte_ebay || 'principal' } }];\n",
         "headerParameters": {
           "parameters": [
             {

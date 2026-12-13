@@ -4,4 +4,6 @@ window.PICDEAL_CONFIG = {
   publierUrl: '',     // https://ton-n8n/webhook/publier
   politiquesUrl: '',  // https://ton-n8n/webhook/politiques (optionnel)
   secret: '',         // en-tête X-PicDeal-Secret partagé avec n8n
+  comptesEbay: [],    // V2 multi-comptes (libellés seulement) : [{id:'boutique_1',label:'Boutique 1'}] — sinon « principal »
+  compteEbayDefaut: '', // id du compte eBay présélectionné (optionnel)
 };

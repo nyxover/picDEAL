@@ -28,6 +28,11 @@
   </fieldset>
   <button id="btn-new" class="primary big">＋ Nouvel objet</button>
   <button id="btn-config" class="big">⚙️ Configuration</button>
+  <div class="hist-item">
+    <strong>💶 Ventes &amp; déclaration</strong>
+    <p id="vente-resume" class="muted">Aucune vente enregistrée.</p>
+    <button id="btn-export-csv" type="button">Exporter les ventes (CSV)</button>
+  </div>
   <h2>Historique</h2>
   <p id="hist-empty" class="muted">Aucun objet pour le moment.</p>
   <div id="hist-list"></div>
@@ -80,6 +85,27 @@
   <p id="f-confiance" class="muted"></p>
   <div id="similaires-wrap" hidden><h3>Annonces similaires</h3><div id="similaires"></div></div>
 
+  <fieldset id="vente-box">
+    <legend>💶 Suivi de vente (V2)</legend>
+    <div class="row2">
+      <label>Plateforme<select id="v-plateforme">
+        <option value="ebay">eBay</option><option value="vinted">Vinted</option>
+        <option value="leboncoin">Leboncoin</option><option value="autre">Autre</option>
+      </select></label>
+      <label>Date de vente<input id="v-date" type="date"></label>
+    </div>
+    <div class="row2">
+      <label>Prix de vente (€)<input id="v-prix" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Frais (€)<input id="v-frais" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
+    </div>
+    <div class="row2">
+      <label>Coût d'achat (€)<input id="v-cout-achat" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
+      <label id="wrap-compte-vente">Compte eBay<select id="f-compte-ebay"></select></label>
+    </div>
+    <p id="v-resultat" class="muted"></p>
+    <button id="btn-sale-save" type="button">Enregistrer la vente</button>
+  </fieldset>
+
   <fieldset id="politiques-box">
     <legend>Politiques eBay</legend>
     <button id="btn-policies" type="button">Charger mes politiques</button>
@@ -109,7 +135,13 @@
   <button id="btn-config-mock" type="button">Pré-remplir le mock local (test depuis ton PC, port 8787)</button>
   <h3>2. Secret partagé</h3>
   <label>Secret<input id="c-secret" type="password" placeholder="même valeur que dans n8n (X-PicDeal-Secret)"></label>
-  <h3>3. Tester, puis enregistrer</h3>
+  <h3>3. Comptes eBay (V2, optionnel)</h3>
+  <p class="muted">Ajoute un libellé par compte vendeur. Les identifiants eBay restent dans n8n : la PWA envoie seulement l'ID du compte choisi. Sans compte ajouté, le « Compte principal » actuel continue de fonctionner.</p>
+  <label>Nouveau compte<input id="c-compte-label" placeholder="Ex. Boutique principale"></label>
+  <button id="btn-compte-add" type="button">Ajouter le compte</button>
+  <div id="comptes-list" class="inline-list"></div>
+
+  <h3>4. Tester, puis enregistrer</h3>
   <div class="row2">
     <button id="btn-config-test">Tester la connexion</button>
     <button id="btn-config-save" class="primary">Enregistrer</button>

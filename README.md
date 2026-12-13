@@ -54,11 +54,22 @@ estimation, pas une vérité — ajuste-le.
   Colle-le dans l'appli Vinted ou Leboncoin, puis ajoute les photos à la main.
   (picDeal ne publie jamais tout seul sur Vinted/Leboncoin : c'est interdit par leurs règles.)
 - **Enregistrer en brouillon** : pour finir plus tard.
+- **Plusieurs comptes eBay (V2)** : dans ⚙️ Configuration, ajoute un libellé par compte vendeur
+  et choisis le compte par défaut. Dans la fiche, le menu « Compte eBay » permet d'en changer pour cet objet.
+  Les mots de passe/clés restent dans n8n : le téléphone envoie seulement le nom du compte choisi.
 
 ### Étape 6 — L'historique
 Sur l'écran d'accueil, tous tes objets sont listés avec leur statut (brouillon / publié / vendu).
 Ouvre-en un pour le modifier, marque-le vendu quand il part, ou supprime-le (🗑️) —
 la fiche et les photos sont alors effacées du téléphone.
+
+**💶 Suivi des ventes (V2)** : quand un objet est vendu, touche « Saisir la vente » puis remplis
+le bloc « Suivi de vente » de la fiche : plateforme (eBay, Vinted, Leboncoin…), date, prix de vente,
+frais et coût d'achat → picDeal calcule le **résultat net** (prix − frais − coût d'achat).
+Sur l'écran d'accueil, le compteur de l'année (ventes, revenus, net) s'actualise, avec une alerte
+si le seuil DAC7 est atteint (30 ventes ou 2 000 € sur l'année — vérifie alors tes obligations,
+c'est indicatif, pas un avis juridique). Le bouton **Exporter les ventes (CSV)** télécharge un
+fichier tableur (une ligne par vente) pour ta déclaration ou ton comptable.
 
 ### 🛠️ Si ça ne marche pas
 - **La page ne charge pas sur le téléphone** : même Wi-Fi que le PC ? Bonne IP ? Windows a-t-il
@@ -113,10 +124,17 @@ Voir **[README-N8N.md](README-N8N.md)** : workflows `/analyse` (Claude), `/publi
 
 - `POST /analyse` `{photos:[dataURL jpeg ≤1600px ×1-4], mode}` →
   `{fiche:{titre(≤80),description,categorie_ebay,etat,marque,modele,taille,couleur,defauts_visibles,infos_manquantes,prix_suggere,fourchette_prix,confiance,annonces_similaires[]}, cout_estime}`
-- `POST /publier` `{fiche, photos, politiques:{paiement,retours,livraison}}` → `{listingId, url}`
-- `POST /politiques` `{}` → `{paymentPolicies[],returnPolicies[],fulfillmentPolicies[]}` (id+name)
+- `POST /publier` `{fiche, photos, compte_ebay, politiques:{paiement,retours,livraison}}` → `{listingId, url, compte_ebay}`
+- `POST /politiques` `{compte_ebay}` → `{paymentPolicies[],returnPolicies[],fulfillmentPolicies[]}` (id+name)
 
-Limites connues (V1) : historique en `localStorage` (~quelques objets, photos réduites) ;
-HEIC non décodable par Chrome envoyé tel quel ; recadrage = pourcentages simples.
+**V2** : suivi de vente par objet (`vente:{plateforme,date_vente,prix_vente,frais,cout_achat,compte_ebay}`,
+saisi manuellement dans la fiche), résumé annuel + alerte seuil DAC7 (30 ventes ou 2 000 €),
+export CSV des ventes vendues, comptes eBay multiples côté PWA (libellés + défaut, identifiants
+par compte dans n8n, voir README-N8N).
 
-Vérifié : `node test.js` OK. Non vérifié ici : workflow n8n réel, sandbox eBay, installation sur ton Android.
+Limites connues : historique en `localStorage` (~quelques objets, photos réduites) ;
+HEIC non décodable par Chrome envoyé tel quel ; recadrage = pourcentages simples ;
+pas de synchronisation automatique des ventes eBay (saisie manuelle pour l'instant).
+
+Vérifié : `node test.js` OK (mock, workflows, fonctions V2 vente/CSV/DAC7/comptes).
+Non vérifié ici : workflow n8n réel, sandbox eBay multi-comptes, installation sur ton Android.

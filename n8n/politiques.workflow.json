@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "picDeal /politiques\n\nMêmes variables eBay que /publier (PICDEAL_SECRET, EBAY_CLIENT_ID/SECRET, EBAY_REFRESH_TOKEN, EBAY_BASE_URL optionnel).\nRenvoie les 3 listes de politiques du compte pour les <select> de la PWA.",
+        "content": "picDeal /politiques — V2 multi-comptes\n\nLa PWA envoie compte_ebay (défaut : principal) ; mêmes variables EBAY_<COMPTE>_… que /publier,\navec repli sur EBAY_CLIENT_ID / EBAY_CLIENT_SECRET / EBAY_REFRESH_TOKEN (V1).\nRenvoie les 3 listes de politiques du compte choisi pour les <select> de la PWA.",
         "height": 300,
         "width": 460,
         "color": 4
@@ -33,7 +33,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const secret = $input.first().json.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\n\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: { authHeader: 'Basic ' + b64(($env.EBAY_CLIENT_ID || '') + ':' + ($env.EBAY_CLIENT_SECRET || '')) } }];\n"
+        "jsCode": "const wh = $input.first().json;\nconst secret = wh.headers?.['x-picdeal-secret'];\nif (!secret || secret !== $env.PICDEAL_SECRET) throw new Error('401 secret invalide');\nconst body = wh.body || {};\n// V2 multi-comptes : EBAY_<COMPTE>_CLIENT_ID etc., repli sur EBAY_CLIENT_ID (V1)\nconst compteRaw = String(body.compte_ebay || body.fiche?.compte_ebay || $env.EBAY_COMPTE_DEFAUT || 'principal');\nconst suffix = compteRaw.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'PRINCIPAL';\nconst pick = (name) => $env['EBAY_' + suffix + '_' + name] || $env['EBAY_' + name] || '';\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: {\n  compte_ebay: compteRaw,\n  authHeader: 'Basic ' + b64(pick('CLIENT_ID') + ':' + pick('CLIENT_SECRET')),\n  refreshToken: pick('REFRESH_TOKEN'),\n  locationKey: pick('LOCATION_KEY') || 'picdeal-main',\n  paymentPolicyId: pick('PAYMENT_POLICY_ID'),\n  returnPolicyId: pick('RETURN_POLICY_ID'),\n  fulfillmentPolicyId: pick('FULFILLMENT_POLICY_ID')\n} }];\n"
       },
       "name": "ValideEtToken",
       "type": "n8n-nodes-base.code",
@@ -66,7 +66,7 @@
             },
             {
               "name": "refresh_token",
-              "value": "\"={{ $env.EBAY_REFRESH_TOKEN }}\""
+              "value": "\"={{ $('ValideEtToken').first().json.refreshToken }}\""
             },
             {
               "name": "scope",
