@@ -389,6 +389,10 @@ $('btn-config-save').onclick = () => {
   toast('Configuration enregistrée ✅');
 };
 $('btn-config-mock').onclick = () => {
+  if (location.hostname.endsWith('github.io')) {
+    toast('Version HTTPS : le mock local en HTTP sera bloqué par Chrome. Pour tester le mock, ouvre http://IP-DE-TON-PC:8080 sur le téléphone.');
+    return;
+  }
   const base = `http://${location.hostname}:8787`;
   $('c-analyse').value = base + '/analyse';
   $('c-publier').value = base + '/publier';
